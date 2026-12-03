@@ -8,7 +8,7 @@ class MapService
 {
     // Crear mapa
     public function createMap(array $data){
-        $path = $data['photo']->store('maps', 'public');
+        $path = $data['photo']->store('maps', 'supabase');
         $map = Map::create([
             'name' => $data['name'],
             'photo' => $path,
@@ -25,7 +25,7 @@ class MapService
         ];
 
         if (isset($data['photo'])) {
-            $updateData['photo'] = $data['photo']->store('maps', 'public');
+            $updateData['photo'] = $data['photo']->store('maps', 'supabase');
         }
 
         $map->update($updateData);

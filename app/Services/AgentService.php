@@ -10,6 +10,7 @@ use App\Models\Nationality;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -72,8 +73,8 @@ class AgentService
 
             // Las imágenes van en una carpeta con el slug del agente
             $slug = Str::slug($data['name']);
-            $profilePhotoPath = $data['profile_photo']->store("agents/$slug", 'public');
-            $agentPhotoPath = $data['agent_photo']->store("agents/$slug", 'public');
+            $profilePhotoPath = $data['profile_photo']->store("agents/$slug", 'supabase');
+            $agentPhotoPath = $data['agent_photo']->store("agents/$slug", 'supabase');
 
             $agentClass = AgentClasses::where('id', $data['class'])->first();
 
@@ -115,8 +116,8 @@ class AgentService
             $nationality = $this->getNationality($data['country_code'] ?? null);
 
             // Las imagenes van en una carpeta con el slug del agente
+            $oldSlug = $agent->slug;
             $newSlug = Str::slug($data['name']);
-            $this->renameAgentImageFolder($agent, $newSlug);
 
             $agentClass = AgentClasses::where('id', $data['class'])->first();
 
@@ -131,15 +132,21 @@ class AgentService
             
             if (isset($data['profile_photo'])) {
                 $updateData['profile_photo'] = $data['profile_photo']
-                    ->store("agents/$newSlug", 'public');
+                    ->store("agents/$newSlug", 'supabase');
             }
             
             if (isset($data['agent_photo'])) {
                 $updateData['agent_photo'] = $data['agent_photo']
-                    ->store("agents/$newSlug", 'public');
+                    ->store("agents/$newSlug", 'supabase');
             }
             
             $agent->update($updateData);
+
+            if ($oldSlug !== $newSlug) {
+                DB::afterCommit(function () use ($agent, $newSlug, $oldSlug) {
+                    $this->renameAgentImageFolder($agent, $newSlug, $oldSlug);
+                });
+            }
 
             return $agent->load('nationality', 'class');
         });
@@ -147,7 +154,7 @@ class AgentService
 
     // Actualizar foto de perfil
     public function updateProfilePhoto(array $data, Agent $agent){
-        $path = $data['profile_photo']->store("agents/$agent->slug", 'public');
+        $path = $data['profile_photo']->store("agents/$agent->slug", 'supabase');
         $agent->update([
             'profile_photo' => $path
         ]);
@@ -156,7 +163,7 @@ class AgentService
     
     // Actualizar imagen del agente
     public function updateAgentPhoto(array $data, Agent $agent){
-        $path = $data['agent_photo']->store("agents/$agent->slug", 'public');
+        $path = $data['agent_photo']->store("agents/$agent->slug", 'supabase');
         $agent->update([
             'agent_photo' => $path
         ]);
@@ -171,8 +178,8 @@ class AgentService
             $agentClass = AgentClasses::where('id', $data['class'])->first();
 
             // Renombrar carpeta para imagenes en caso de que el nombre del agente cambie
+            $oldSlug = $agent->slug;
             $newSlug = Str::slug($data['name']);
-            $this->renameAgentImageFolder($agent, $newSlug);
 
             $agent->update([
                 'name' => $data['name'],
@@ -181,6 +188,13 @@ class AgentService
                 'nationality_id' => $nationality->id ?? null,
                 'class_id' => $agentClass->id
             ]);
+
+            if ($oldSlug !== $newSlug) {
+                DB::afterCommit(function () use ($agent, $newSlug, $oldSlug) {
+                    $this->renameAgentImageFolder($agent, $newSlug, $oldSlug);
+                });
+            }
+
             return $agent->load('abilities', 'nationality', 'class');
         });
     }
@@ -205,37 +219,66 @@ class AgentService
     }
 
     // Renombrar capreta de iamgenes si el slug del agente cambia y actualizar ruta en db
-    private function renameAgentImageFolder(Agent $agent, string $newSlug): void {
-        $oldSlug = Str::slug($agent->slug);
+    private function renameAgentImageFolder(Agent $agent, string $newSlug, string $oldSlug): void {
+        $disk = Storage::disk('supabase');
+            
+        $oldPath = "agents/{$oldSlug}";
+        $newPath = "agents/{$newSlug}";
+    
+        $movedFiles = [];
+        $copiedFiles = [];
+        $oldFiles = $disk->allFiles($oldPath);
 
-        if ($oldSlug === $newSlug) {
-            return;
-        }
 
-        $oldPath = Storage::disk('public')->path("agents/{$oldSlug}");
-        $newPath = Storage::disk('public')->path("agents/{$newSlug}");            
+        // Crear una nueva carpeta, mover las imagenes a la nueva ruta y eliminar la antigua
+        try {
+            // Copiar archivos a la nueva ruta (sin borrar los viejos todavía)
+            foreach ($disk->allFiles($oldPath) as $file) {
+                $newFile = str_replace($oldPath . '/', $newPath . '/', $file);
+
+                $contents = $disk->get($file);
+                if ($contents === null || !$disk->put($newFile, $contents)) {
+                    throw new \RuntimeException("No se pudo copiar el archivo: {$file}");
+                }
+            
+                $copiedFiles[] = $newFile;
+            }
+
+            DB::transaction(function () use ($agent, $oldSlug, $newSlug) {    
+                $agent->profile_photo = str_replace(
+                    "agents/{$oldSlug}/",
+                    "agents/{$newSlug}/",
+                    $agent->profile_photo
+                );
         
-        rename($oldPath, $newPath);
-
-        $agent->profile_photo = str_replace(
-            "agents/{$oldSlug}/",
-            "agents/{$newSlug}/",
-            $agent->profile_photo
-        );
-
-        $agent->agent_photo = str_replace(
-            "agents/{$oldSlug}/",
-            "agents/{$newSlug}/",
-            $agent->agent_photo
-        );
-
-        foreach ($agent->abilities as $ability) {
-            $ability->icon = str_replace(
-                "agents/{$oldSlug}/",
-                "agents/{$newSlug}/",
-                $ability->icon
-            );
-            $ability->save();
+                $agent->agent_photo = str_replace(
+                    "agents/{$oldSlug}/",
+                    "agents/{$newSlug}/",
+                    $agent->agent_photo
+                );
+        
+                $agent->saveQuietly(); // Guarda sin disparar eventos de nuevo
+                
+                foreach ($agent->abilities as $ability) {
+                    $ability->icon = str_replace(
+                        "agents/{$oldSlug}/",
+                        "agents/{$newSlug}/",
+                        $ability->icon
+                    );
+                    $ability->save();
+                }
+            });
+            // Si todo salió bien, eliminar los archivos de la carpeta antigua
+            if (!empty($oldFiles)) {
+                $disk->delete($oldFiles);
+            }
+        } catch (\Throwable $e) {
+            // Borrar los archivos nuevos que se alcanzaron a crear
+            if (!empty($copiedFiles)) {
+                $disk->delete($copiedFiles);
+            }
+    
+            throw new \RuntimeException('No se pudieron actualizar las imágenes del agente. Inténtalo nuevamente.', 0, $e);
         }
     }
 }

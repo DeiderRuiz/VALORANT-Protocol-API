@@ -28,14 +28,14 @@ class AgentSeeder extends Seeder
             $profilePhotoPath = 'agents/' . $slug . '/' . basename($agent['profile_photo']);
 
             // copiar la imagen al storage público
-            Storage::disk('public')->put(
+            Storage::disk('supabase')->put(
                 $profilePhotoPath,
                 file_get_contents(public_path('agents/' . $slug . '/' .  basename($agent['profile_photo'])))
             );
 
             $agentPhotoPath = 'agents/' . $slug . '/' . basename($agent['agent_photo']);
             // copiar la imagen al storage público
-            Storage::disk('public')->put(
+            Storage::disk('supabase')->put(
                 $agentPhotoPath,
                 file_get_contents(public_path('agents/' . $slug . '/' . basename($agent['agent_photo'])))
             );

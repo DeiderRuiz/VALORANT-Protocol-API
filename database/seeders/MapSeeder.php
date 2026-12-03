@@ -21,7 +21,7 @@ class MapSeeder extends Seeder
             $photoPath = 'maps/' . basename($map['photo']);
 
             // copiar la imagen al storage público
-            Storage::disk('public')->put(
+            Storage::disk('supabase')->put(
                 $photoPath,
                 file_get_contents(public_path('maps/' . basename($map['photo'])))
             );

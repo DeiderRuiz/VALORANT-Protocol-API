@@ -26,7 +26,7 @@ class AbilitySeeder extends Seeder
             $iconPath = 'agents/' . $slug . '/' . basename($ability['icon']);
 
             // copiar la imagen al storage público
-            Storage::disk('public')->put(
+            Storage::disk('supabase')->put(
                 $iconPath,
                 file_get_contents(public_path('agents/' . $slug . '/' . basename($ability['icon'])))
             );

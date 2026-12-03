@@ -39,7 +39,7 @@ class ReportService
             }
 
             if ($data['photo'] ?? null) {
-                $path = $data['photo']->store('mission', 'public');
+                $path = $data['photo']->store('mission', 'supabase');
             }
             
             Report::create([

@@ -22,7 +22,7 @@ class AbilityService
 
             foreach ($data['abilities'] as &$ability) {
                 $ability['icon'] = $ability['icon']
-                ->store("agents/$agent->slug", 'public');
+                ->store("agents/$agent->slug", 'supabase');
             }
 
             // Crear las 4 nuevas habilidades y relacionarlas con el agente
@@ -61,7 +61,7 @@ class AbilityService
 
         // Agregar icono de habilidad al array updateData solo si viene entre los datos
         if (isset($data['icon'])) {
-            $updateData['icon'] = $data['icon']->store("agents/$slug", 'public');
+            $updateData['icon'] = $data['icon']->store("agents/$slug", 'supabase');
         }
         
         //ACtualizar la habilidad
