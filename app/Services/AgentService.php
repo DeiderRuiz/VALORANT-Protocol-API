@@ -57,40 +57,54 @@ class AgentService
 
     // Crear el agente como borrador (Deja de ser borrador cuando ya tiene sus 4 habilidades)
     public function createAgent(array $data){
-        //DB::transaction evita datos huerfanos, si algo falla en agents revierte la creación del user
-        return DB::transaction(function () use ($data){
-            //Buscar el rol de usuario "agent"
-            $userRole = Role::where('name', 'agent')->first();
-
-            //Crear las credenciales del usuario
-            $user = User::create([
-                'email'=>$data['email'],
-                'password'=>bcrypt($data['password']),
-                'role_id'  => $userRole?->id,
+        try {
+            //DB::transaction evita datos huerfanos, si algo falla en agents revierte la creación del user
+            return DB::transaction(function () use ($data){
+                //Buscar el rol de usuario "agent"
+                $userRole = Role::where('name', 'agent')->first();
+    
+                //Crear las credenciales del usuario
+                $user = User::create([
+                    'email'=>$data['email'],
+                    'password'=>bcrypt($data['password']),
+                    'role_id'  => $userRole?->id,
+                ]);
+                
+                $nationality = $this->getNationality($data['country_code'] ?? null);
+    
+                // Las imágenes van en una carpeta con el slug del agente
+                $slug = Str::slug($data['name']);
+                $profilePhotoPath = $data['profile_photo']->store("agents/$slug", 'supabase');
+                $agentPhotoPath = $data['agent_photo']->store("agents/$slug", 'supabase');
+    
+                $agentClass = AgentClasses::where('id', $data['class'])->first();
+    
+                //Crear el perfil del agente y relacionarlo a sus credenciales recien creadas
+                $agent = Agent::create([
+                    'user_id' => $user->id,
+                    'name'=>$data['name'],
+                    'bio' => $data['bio'],
+                    'profile_photo' => $profilePhotoPath,
+                    'agent_photo' => $agentPhotoPath,
+                    'nationality_id' => $nationality->id ?? null,
+                    'class_id' => $agentClass->id,
+                ]);
+    
+                return $agent->load('nationality', 'class');
+            });
+        } catch (\Throwable $e) {
+            Log::error('Error creando agente', [
+                'exception' => get_class($e),
+                'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'profile_photo_path' => $profilePhotoPath ?? null,
+                'agent_photo_path' => $agentPhotoPath ?? null,
+                'trace' => $e->getTraceAsString(),
             ]);
-            
-            $nationality = $this->getNationality($data['country_code'] ?? null);
-
-            // Las imágenes van en una carpeta con el slug del agente
-            $slug = Str::slug($data['name']);
-            $profilePhotoPath = $data['profile_photo']->store("agents/$slug", 'supabase');
-            $agentPhotoPath = $data['agent_photo']->store("agents/$slug", 'supabase');
-
-            $agentClass = AgentClasses::where('id', $data['class'])->first();
-
-            //Crear el perfil del agente y relacionarlo a sus credenciales recien creadas
-            $agent = Agent::create([
-                'user_id' => $user->id,
-                'name'=>$data['name'],
-                'bio' => $data['bio'],
-                'profile_photo' => $profilePhotoPath,
-                'agent_photo' => $agentPhotoPath,
-                'nationality_id' => $nationality->id ?? null,
-                'class_id' => $agentClass->id,
-            ]);
-
-            return $agent->load('nationality', 'class');
-        });
+    
+            throw $e;
+        }
     }
 
     // Crear el agente como borrador (Deja de ser borrador cuando ya tiene sus 4 habilidades)
