@@ -103,7 +103,11 @@ class AgentService
                 'trace' => $e->getTraceAsString(),
             ]);
     
-            throw $e;
+            throw new \Symfony\Component\HttpKernel\Exception\HttpException(
+                500,
+                "Falló. " . $e->getMessage(),
+                $e
+            );
         }
     }
 
