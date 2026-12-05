@@ -90,7 +90,7 @@ class AgentService
             ]);
 
             return $agent->load('nationality', 'class'); */
-            return $user
+            return $user;
         });
     }
 
