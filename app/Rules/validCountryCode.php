@@ -17,7 +17,7 @@ class validCountryCode implements ValidationRule
     {
         // Obtener la lsita de paises del json
         $countries = json_decode(
-            Storage::disk('public')->get('countries.json'),
+            file_get_contents(database_path('data/countries.json')),
             true
         );
 
