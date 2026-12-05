@@ -69,7 +69,7 @@ class AgentService
                 'role_id'  => $userRole?->id,
             ]);
             
-            /* $nationality = $this->getNationality($data['country_code'] ?? null);
+            $nationality = $this->getNationality($data['country_code'] ?? null);
 
             // Las imágenes van en una carpeta con el slug del agente
             $slug = Str::slug($data['name']);
@@ -89,8 +89,7 @@ class AgentService
                 'class_id' => $agentClass->id,
             ]);
 
-            return $agent->load('nationality', 'class'); */
-            return $user;
+            return $agent->load('nationality', 'class');
         });
     }
 

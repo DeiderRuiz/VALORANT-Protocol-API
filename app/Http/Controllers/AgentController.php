@@ -67,21 +67,17 @@ class AgentController extends Controller
 
     // Crear un nuevo agente (sin habilidades y en borrador por defecto)
     public function createDraftAgent(AgentRequest $request){
-        try {
-            $data = $request->validated();
+        $data = $request->validated();
 
-            $data['profile_photo'] = $request->file('profile_photo');
-            $data['agent_photo'] = $request->file('agent_photo');
+        $data['profile_photo'] = $request->file('profile_photo');
+        $data['agent_photo'] = $request->file('agent_photo');
 
-            $agent = $this->agentService->createAgent($data);
+        $agent = $this->agentService->createAgent($data);
 
-            return response()->json([
-                'message' => 'Agente registrado correctamente. Como siguiente paso, agrega las 4 habilidades para completar su perfil.',
-                'agent' => $agent
-            ], 201);
-        } catch (\Throwable $e) {
-            return response()->json(['error' => $e->getMessage()], $e->getCode() ?: 500);
-        }
+        return response()->json([
+            'message' => 'Agente registrado correctamente. Como siguiente paso, agrega las 4 habilidades para completar su perfil.',
+            'agent' => $agent
+        ], 201);
     }
 
     // Crear un nuevo agente (sin habilidades y en borrador por defecto)
