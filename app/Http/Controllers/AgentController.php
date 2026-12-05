@@ -10,6 +10,7 @@ use App\Http\Requests\UpdateProfilePhotoRequest;
 use App\Models\Agent;
 use App\Models\AgentClasses;
 use App\Services\AgentService;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class AgentController extends Controller
@@ -80,7 +81,21 @@ class AgentController extends Controller
                 'agent' => $agent
             ], 201);
         } catch (\Throwable $e) {
-            return response()->json(['error' => $e->getMessage()], $e->getCode() ?: 500);
+            Log::error('Error al crear agente en borrador', [
+                'exception' => get_class($e),
+                'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+    
+            return response()->json([
+                'error' => 'Error al crear el agente',
+                'exception' => get_class($e),
+                'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ], 500);
         }
     }
 
