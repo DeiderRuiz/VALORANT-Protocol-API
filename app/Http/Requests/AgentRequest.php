@@ -35,7 +35,6 @@ class AgentRequest extends FormRequest
                 'nullable',
                 'string',
                 'size:2',
-                new validCountryCode,
             ],
             'class' => 'required|integer|exists:agent_classes,id',
         ];
