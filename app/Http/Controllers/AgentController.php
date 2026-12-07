@@ -23,7 +23,8 @@ class AgentController extends Controller
     
     // Obtener todos los agentes (excepto los marcados como borrador)
     public function getAgents(){
-        $agents = Agent::with(['abilities', 'nationality', 'class'])->where('is_draft', false)->get();
+        $agents = Agent::with(['abilities', 'nationality', 'class'])
+        ->where('is_draft', false)->orderBy('name', 'asc')->get();
         return response()->json($agents, 200);
     }
 
