@@ -9,6 +9,8 @@ use App\Http\Requests\UpdateAgentProfileRequest;
 use App\Http\Requests\UpdateProfilePhotoRequest;
 use App\Models\Agent;
 use App\Models\AgentClasses;
+use App\Models\Map;
+use App\Models\MissionType;
 use App\Services\AgentService;
 use Illuminate\Support\Str;
 
@@ -23,8 +25,11 @@ class AgentController extends Controller
     
     // Obtener todos los agentes (excepto los marcados como borrador)
     public function getAgents(){
-        $agents = Agent::with(['abilities', 'nationality', 'class'])
-        ->where('is_draft', false)->orderBy('name', 'asc')->get();
+        $agents = Agent::select(['id', 'name', 'slug', 'agent_photo', 'nationality_id'])
+            ->with(['nationality'])
+            ->where('is_draft', false)
+            ->orderBy('name', 'asc')
+            ->get();
         return response()->json($agents, 200);
     }
 
@@ -47,7 +52,7 @@ class AgentController extends Controller
 
     // Obtener todos los agentes y sus estadisticas en un mapa y tipo de misión especifica
     // Se muestran en la selección de agentes al crear o editar una misión
-    public function getAgentsWithStats($map, $missionType){
+    public function getAgentsWithStats(Map $map, MissionType $missionType){
         $agents = $this->agentService->getAgentsWithStats($map, $missionType);
         return response()->json($agents, 200);
     }

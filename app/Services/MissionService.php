@@ -17,17 +17,17 @@ class MissionService
     // Buscar misiones
     public function searchMissions(array $data){
         return DB::transaction(function () use ($data){
-            $missions = Mission::with(['agents', 'map', 'type'])
+            $missions = Mission::select(['id', 'code', 'title', 'created_at', 'deadline', 'statement', 'result'])
             ->when($data['term'] ?? null, function ($query, $term) {
                 $query->where(function ($query) use ($term) {
-                    $query->where('title', 'like', "%{$term}%")
-                        ->orWhere('objective', 'like', "%{$term}%")
-                        ->orWhere('description', 'like', "%{$term}%")
+                    $query->where('title', 'ilike', "%{$term}%")
+                        ->orWhere('objective', 'ilike', "%{$term}%")
+                        ->orWhere('description', 'ilike', "%{$term}%")
                         ->orWhereHas('map', function ($query) use ($term) {
-                            $query->where('name', 'like', "%{$term}%");
+                            $query->where('name', 'ilike', "%{$term}%");
                         })
                         ->orWhereHas('agents', function ($query) use ($term) {
-                            $query->where('name', 'like', "%{$term}%");
+                            $query->where('name', 'ilike', "%{$term}%");
                         });
                 });
             })

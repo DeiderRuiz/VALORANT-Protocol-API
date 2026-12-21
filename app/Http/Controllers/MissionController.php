@@ -23,14 +23,14 @@ class MissionController extends Controller
 
     // Obtener todas las misiones en general
     public function getMissions(){
-        $missions = Mission::with(['agents', 'map', 'type'])->orderBy('created_at', 'desc')->paginate(20);
+        $missions = Mission::select(['id', 'code', 'title', 'created_at', 'deadline', 'statement', 'result'])->orderBy('created_at', 'desc')->paginate(20);
         return response()->json($missions, 200);
     }
 
     // Obtener solo misiones donde participó el agente logeado
     public function getMyMissions(Request $request){
         $agent = $request->user()->agent;
-        $missions = $agent->missions()->with(['agents', 'map', 'type'])->orderBy('missions.created_at', 'desc')->paginate(2);
+        $missions = $agent->missions()->select(['id', 'code', 'title', 'created_at', 'deadline', 'statement', 'result'])->orderBy('missions.created_at', 'desc')->paginate(2);
         return response()->json($missions, 200);
     }
 

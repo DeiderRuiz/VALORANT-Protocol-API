@@ -6,57 +6,75 @@ use App\Models\Agent;
 use App\Models\Map;
 use App\Models\Mission;
 use App\Models\MissionType;
+use Illuminate\Support\Facades\DB;
 
 class StatisticService
 {
     public function getStatistics(){
         // ESTADISTICAS GENERALES
-        $missionsCreated = Mission::count();
-        $missionsCompleted = Mission::where('statement', 'completed')->count();
-        $missionsAborted = Mission::where('statement', 'aborted')->count();
-        $victories = Mission::where('statement', 'completed')->where('result', 'success')->count();
-        $defeats = Mission::where('statement', 'completed')->where('result', 'failed')->count();
+        $statistics = Mission::selectRaw("
+            COUNT(*) AS missions_created,
+            COUNT(*) FILTER (WHERE missions.statement = 'completed') AS completed,
+            COUNT(*) FILTER (WHERE missions.statement = 'aborted') AS aborted,
+            COUNT(*) FILTER (WHERE missions.statement = 'completed' AND missions.result = 'success') AS victories,
+            COUNT(*) FILTER (WHERE missions.statement = 'completed' AND missions.result = 'failed') AS defeats
+        ")->first();
+        $missionsCreated = (int) $statistics->missions_created;
+        $missionsCompleted = (int) $statistics->completed;
+        $missionsAborted = (int) $statistics->aborted;
+        $victories = (int) $statistics->victories;
+        $defeats = (int) $statistics->defeats;
         $victoryRate = $missionsCompleted > 0 ? round(($victories / $missionsCompleted) * 100, 2) : 0;
 
         // ESTADISTICAS POR MAPA
-        $maps = Map::get();
+        $maps = Map::query()
+            ->leftJoin('missions', 'maps.id', '=', 'missions.map_id')
+            ->select('maps.id', 'maps.name')
+            ->selectRaw($this->getMissionStatisticsRaw())
+            ->groupBy('maps.id', 'maps.name')
+            ->orderBy('maps.name', 'asc')->get();
+
         $mapStats = [];
         foreach ($maps as $map) {
-            $mapMissionsCompleted = $map->missions()->where('statement', 'completed')->count();
-            $mapMissionsAborted = $map->missions()->where('statement', 'aborted')->count();
-            $mapVictories = $map->missions()->where('statement', 'completed')->where('result', 'success')->count();
-            $mapDefeats = $map->missions()->where('statement', 'completed')->where('result', 'failed')->count();
-            $mapVictoryRate = $mapMissionsCompleted > 0 ? round(($mapVictories / $mapMissionsCompleted) * 100, 2) : 0;
+            $completed = (int) $map->missions_completed;
+            $victories = (int) $map->victories;
 
-            if ($mapMissionsCompleted > 0) {
+            $mapVictoryRate = $completed > 0 ? round(($victories / $completed) * 100, 2) : 0;
+
+            if ($completed > 0) {
                 $mapStats[] = [
                     'itemName' => $map->name,
-                    'missionsCompleted' => $mapMissionsCompleted,
-                    'missionsAborted' => $mapMissionsAborted,
-                    'victories' => $mapVictories,
-                    'defeats' => $mapDefeats,
+                    'missionsCompleted' => $completed,
+                    'missionsAborted' => (int) $map->aborted,
+                    'victories' => $victories,
+                    'defeats' => (int) $map->victories,
                     'victoryRate' => $mapVictoryRate,
                 ];
             }
         }
 
         // ESTADISTICAS POR TIPO DE MISION
-        $missionTypes = MissionType::get();
+        $missionTypes = MissionType::query()
+            ->leftJoin('missions', 'mission_types.id', '=', 'missions.type_id')
+            ->select('mission_types.id', 'mission_types.name')
+            ->selectRaw($this->getMissionStatisticsRaw())
+            ->groupBy('mission_types.id', 'mission_types.name')
+            ->orderBy('mission_types.name', 'asc')->get();
+        
         $missionTypeStats = [];
         foreach ($missionTypes as $missionType) {
-            $missionTypesCompleted = $missionType->mission()->where('statement', 'completed')->count();
-            $missionTypesMissionsAborted = $missionType->mission()->where('statement', 'aborted')->count();
-            $missionTypesVictories = $missionType->mission()->where('statement', 'completed')->where('result', 'success')->count();
-            $missionTypesDefeats = $missionType->mission()->where('statement', 'completed')->where('result', 'failed')->count();
-            $missionTypesVictoryRate = $missionTypesCompleted > 0 ? round(($missionTypesVictories / $missionTypesCompleted) * 100, 2) : 0;
+            $completed = (int) $missionType->missions_completed;
+            $victories = (int) $missionType->victories;
 
-            if ($missionTypesCompleted > 0) {
+            $missionTypesVictoryRate = $completed > 0 ? round(($victories / $completed) * 100, 2) : 0;
+
+            if ($completed > 0) {
                 $missionTypeStats[] = [
                     'itemName' => $missionType->name,
-                    'missionsCompleted' => $missionTypesCompleted,
-                    'missionsAborted' => $missionTypesMissionsAborted,
-                    'victories' => $missionTypesVictories,
-                    'defeats' => $missionTypesDefeats,
+                    'missionsCompleted' => $completed,
+                    'missionsAborted' => (int) $missionType->aborted,
+                    'victories' => $victories,
+                    'defeats' => (int) $missionType->defeats,
                     'victoryRate' => $missionTypesVictoryRate,
                 ];
             }
@@ -78,88 +96,118 @@ class StatisticService
 
     public function getAgentsStatistics(Agent $agent){
         // ESTADISTICAS GENERALES
-        $missionsCreated = $agent->missions()->count();
-        $missionsAsLeader = $agent->missions()->where('leader_id', $agent->id)->count();
-        $missionsCompleted = $agent->missions()->where('statement', 'completed')->count();
-        $missionsAborted = $agent->missions()->where('statement', 'aborted')->count();
-        $victories = $agent->missions()->where('statement', 'completed')->where('result', 'success')->count();
-        $defeats = $agent->missions()->where('statement', 'completed')->where('result', 'failed')->count();
+        $myStatistics = DB::table('mission_agents')
+            ->join('missions', 'missions.id', '=', 'mission_agents.mission_id')
+            ->where('mission_agents.agent_id', $agent->id)
+            ->selectRaw("
+                COUNT(*) AS missions_created,
+                COUNT(*) FILTER (WHERE missions.statement = 'completed') AS completed,
+                COUNT(*) FILTER (WHERE missions.leader_id = ?) AS leader,
+                COUNT(*) FILTER (WHERE missions.statement = 'aborted') AS aborted,
+                COUNT(*) FILTER (WHERE missions.statement = 'completed' AND missions.result = 'success') AS victories,
+                COUNT(*) FILTER (WHERE missions.statement = 'completed' AND missions.result = 'failed') AS defeats
+            ", [$agent->id])->first();
+        
+        $missionsCreated = (int) $myStatistics->missions_created;
+        $missionsCompleted = (int) $myStatistics->completed;
+        $missionsAsLeader = (int) $myStatistics->leader;
+        $missionsAborted = (int) $myStatistics->aborted;
+        $victories = (int) $myStatistics->victories;
+        $defeats = (int) $myStatistics->defeats;
         $victoryRate = $missionsCompleted > 0 ? round(($victories / $missionsCompleted) * 100, 2) : 0;
 
         // ESTADISTICAS POR MAPA
-        $maps = Map::get();
+        $maps = Map::query()
+            ->leftJoin('missions', 'maps.id', '=', 'missions.map_id')
+            ->leftJoin('mission_agents', 'missions.id', '=', 'mission_agents.mission_id')
+            ->where('mission_agents.agent_id', $agent->id)
+            ->select('maps.id', 'maps.name')
+            ->selectRaw($this->getMissionStatisticsRaw())
+            ->groupBy('maps.id', 'maps.name')
+            ->orderBy('maps.name', 'asc')->get();
+        
         $mapStats = [];
         foreach ($maps as $map) {
-            $mapMissionsCompleted = $agent->missions()->where('map_id', $map->id)->where('statement', 'completed')->count();
-            $mapMissionsAborted = $agent->missions()->where('map_id', $map->id)->where('statement', 'aborted')->count();
-            $mapVictories = $agent->missions()->where('map_id', $map->id)->where('statement', 'completed')->where('result', 'success')->count();
-            $mapDefeats = $agent->missions()->where('map_id', $map->id)->where('statement', 'completed')->where('result', 'failed')->count();
-            $mapVictoryRate = $mapMissionsCompleted > 0 ? round(($mapVictories / $mapMissionsCompleted) * 100, 2) : 0;
+            $completed = (int) $map->missions_completed;
+            $victories = (int) $map->victories;
 
-            if ($mapMissionsCompleted > 0) {
+            $mapVictoryRate = $completed > 0 ? round(($victories / $completed) * 100, 2) : 0;
+
+            if ($completed > 0) {
                 $mapStats[] = [
                     'itemName' => $map->name,
-                    'missionsCompleted' => $mapMissionsCompleted,
-                    'missionsAborted' => $mapMissionsAborted,
-                    'victories' => $mapVictories,
-                    'defeats' => $mapDefeats,
+                    'missionsCompleted' => $completed,
+                    'missionsAborted' => (int) $map->aborted,
+                    'victories' => $victories,
+                    'defeats' => (int) $map->defeats,
                     'victoryRate' => $mapVictoryRate,
                 ];
             }
         }
 
         // ESTADISTICAS POR TIPO DE MISION
-        $missionTypes = MissionType::get();
+        $missionTypes = MissionType::query()
+            ->leftJoin('missions', 'mission_types.id', '=', 'missions.type_id')
+            ->leftJoin('mission_agents', 'missions.id', '=', 'mission_agents.mission_id')
+            ->where('mission_agents.agent_id', $agent->id)
+            ->select('mission_types.id', 'mission_types.name')
+            ->selectRaw($this->getMissionStatisticsRaw())
+            ->groupBy('mission_types.id', 'mission_types.name')
+            ->orderBy('mission_types.name', 'asc')->get();
+        
         $missionTypeStats = [];
         foreach ($missionTypes as $missionType) {
-            $missionTypesCompleted = $agent->missions()->where('type_id', $missionType->id)->where('statement', 'completed')->count();
-            $missionTypesMissionsAborted = $agent->missions()->where('type_id', $missionType->id)->where('statement', 'aborted')->count();
-            $missionTypesVictories = $agent->missions()->where('type_id', $missionType->id)->where('statement', 'completed')->where('result', 'success')->count();
-            $missionTypesDefeats = $agent->missions()->where('type_id', $missionType->id)->where('statement', 'completed')->where('result', 'failed')->count();
-            $missionTypesVictoryRate = $missionTypesCompleted > 0 ? round(($missionTypesVictories / $missionTypesCompleted) * 100, 2) : 0;
+            $completed = (int) $missionType->missions_completed;
+            $victories = (int) $missionType->victories;
 
-            if ($missionTypesCompleted > 0) {
+            $missionTypesVictoryRate = $completed > 0 ? round(($victories / $completed) * 100, 2) : 0;
+
+            if ($completed > 0) {
                 $missionTypeStats[] = [
                     'itemName' => $missionType->name,
-                    'missionsCompleted' => $missionTypesCompleted,
-                    'missionsAborted' => $missionTypesMissionsAborted,
-                    'victories' => $missionTypesVictories,
-                    'defeats' => $missionTypesDefeats,
+                    'missionsCompleted' => $completed,
+                    'missionsAborted' => (int) $missionType->aborted,
+                    'victories' => $victories,
+                    'defeats' => (int) $missionType->defeats,
                     'victoryRate' => $missionTypesVictoryRate,
                 ];
             }
         }
 
         // ESTADISTICAS CON OTROS AGENTES
-        $agents = Agent::get();
+        $agents = DB::table('mission_agents as my_missions')
+            ->join('missions', 'missions.id', '=', 'my_missions.mission_id')
+            ->join('mission_agents as co_agents', 'co_agents.mission_id', '=', 'missions.id')
+            ->join('agents', 'agents.id', '=', 'co_agents.agent_id')
+            ->where('my_missions.agent_id', $agent->id)
+            ->where('co_agents.agent_id', '<>', $agent->id)
+            ->select('agents.id', 'agents.name')
+            ->selectRaw("
+                COUNT(DISTINCT missions.id) FILTER (WHERE missions.statement = 'completed') AS missions_completed,
+                COUNT(DISTINCT missions.id) FILTER (WHERE missions.statement = 'aborted') AS aborted,
+                COUNT(DISTINCT missions.id) FILTER (
+                    WHERE missions.statement = 'completed' AND missions.result = 'success'
+                ) AS victories,
+                COUNT(DISTINCT missions.id) FILTER (
+                    WHERE missions.statement = 'completed' AND missions.result = 'failed'
+                ) AS defeats
+            ")->groupBy('agents.id', 'agents.name')->orderBy('agents.name', 'asc')->get();
+        
         $agentStats = [];
 
         foreach ($agents as $agente) {
-            $missionAgentsCompleted = $agent->missions()->where('statement', 'completed')
-            ->whereHas('agents', function ($query) use ($agente) {
-                $query->where('agents.id', $agente->id);
-            })->count();
-            $missionAgentsAborted = $agent->missions()->where('statement', 'aborted')
-            ->whereHas('agents', function ($query) use ($agente) {
-                $query->where('agents.id', $agente->id);
-            })->count();
-            $missionAgentsVictories = $agent->missions()->where('statement', 'completed')->where('result', 'success')
-            ->whereHas('agents', function ($query) use ($agente) {
-                $query->where('agents.id', $agente->id);
-            })->count();
-            $missionAgentsDefeats = $agent->missions()->where('statement', 'completed')->where('result', 'failed')
-            ->whereHas('agents', function ($query) use ($agente) {
-                $query->where('agents.id', $agente->id);
-            })->count();
-            $missionAgentsVictoryRate = $missionAgentsCompleted > 0 ? round(($missionAgentsVictories / $missionAgentsCompleted) * 100, 2) : 0;
+            $completed = (int) $agente->missions_completed;
+            $victories = (int) $agente->victories;
 
-            if ($missionAgentsCompleted > 0 && $agent->id !== $agente->id) {
+            $missionAgentsVictoryRate = $completed > 0 ? round(($victories / $completed) * 100, 2) : 0;
+
+            if ($completed > 0) {
                 $agentStats[] = [
                     'itemName' => $agente->name,
-                    'missionsCompleted' => $missionAgentsCompleted,
-                    'missionsAborted' => $missionAgentsAborted,
-                    'victories' => $missionAgentsVictories,
-                    'defeats' => $missionAgentsDefeats,
+                    'missionsCompleted' => $completed,
+                    'missionsAborted' => (int) $agente->aborted,
+                    'victories' => $victories,
+                    'defeats' => (int) $agente->defeats,
                     'victoryRate' => $missionAgentsVictoryRate,
                 ];
             }
@@ -179,5 +227,27 @@ class StatisticService
             'missionTypeStatistics' => $missionTypeStats,
             'agentStats' => $agentStats
         ];
+    }
+
+    private function getMissionStatisticsRaw(): string {
+        return "
+            COUNT(missions.id) FILTER (
+                WHERE missions.statement = 'completed'
+            ) AS missions_completed,
+    
+            COUNT(missions.id) FILTER (
+                WHERE missions.statement = 'aborted'
+            ) AS aborted,
+    
+            COUNT(missions.id) FILTER (
+                WHERE missions.statement = 'completed'
+                AND missions.result = 'success'
+            ) AS victories,
+    
+            COUNT(missions.id) FILTER (
+                WHERE missions.statement = 'completed'
+                AND missions.result = 'failed'
+            ) AS defeats
+        ";
     }
 }

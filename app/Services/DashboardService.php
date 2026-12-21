@@ -12,13 +12,21 @@ class DashboardService
     public function getDashboardData(Agent $agent){
         
         return DB::transaction(function () use ($agent){
+            $myStatistics = DB::table('mission_agents')
+                ->join('missions', 'missions.id', '=', 'mission_agents.mission_id')
+                ->where('mission_agents.agent_id', $agent->id)
+                ->selectRaw("
+                    COUNT(*) FILTER (WHERE missions.statement = 'completed') AS completed,
+                    COUNT(*) FILTER (
+                        WHERE missions.statement = 'completed' AND missions.result = 'success'
+                    ) AS victories
+                ")
+                ->first();
+            
             // Cantidad de misiones completas (Exitosas y fallidas)
-            $myMissionsCompleted = $agent->missions()->where('statement', 'completed')->count();
-
+            $myMissionsCompleted = (int) $myStatistics->completed;
             // Cantidad de misiones exitosas
-            $myVictories = $agent->missions()->where('statement', 'completed')
-            ->where('result', 'success')->count();
-
+            $myVictories = (int) $myStatistics->victories;
             // Promedio de victorias
             $myVictoryRate = $myMissionsCompleted > 0 ? round(($myVictories / $myMissionsCompleted) * 100, 2) : 0;
 
@@ -44,9 +52,14 @@ class DashboardService
             ->orderBy('missions.created_at', 'desc')->first();
 
             // ESTADISTICAS GENERALES
-            $missionsCompleted = Mission::where('statement', 'completed')->count();
-            $victories = Mission::where('statement', 'completed')->where('result', 'success')->count();
-            $defeats = Mission::where('statement', 'completed')->where('result', 'failed')->count();
+            $statistics = Mission::selectRaw("
+                COUNT(*) FILTER (WHERE missions.statement = 'completed') AS completed,
+                COUNT(*) FILTER (WHERE missions.statement = 'completed' AND missions.result = 'success') AS victories,
+                COUNT(*) FILTER (WHERE missions.statement = 'completed' AND missions.result = 'failed') AS defeats
+            ")->first();
+            $missionsCompleted = (int) $statistics->completed;
+            $victories = (int) $statistics->victories;
+            $defeats = (int) $statistics->defeats;
             $victoryRate = $missionsCompleted > 0 ? round(($victories / $missionsCompleted) * 100, 2) : 0;
 
             return [

@@ -16,6 +16,13 @@ class ForgotPasswordRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'email' => strtolower(trim($this->email ?? '')),
+        ]);
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *

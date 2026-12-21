@@ -17,34 +17,55 @@ use Illuminate\Support\Str;
 class AgentService
 {
     // Obtener todos los agentes y sus estadisticas en un mapa y tipo de misión especifica
-    public function getAgentsWithStats($map, $missionType){
+    public function getAgentsWithStats(Map $map, MissionType $missionType){
         return DB::transaction(function () use ($map, $missionType){
             // Excluye a los agentes que son borrador
-            $agents = Agent::with(['abilities', 'nationality', 'class'])->where('is_draft', false)->get();
-
-            $selectedMap = Map::Where('id', $map)->first();
-            $selectedMissionType = MissionType::Where('id', $missionType)->first();
+            $agents = Agent::select(['id', 'name', 'slug', 'profile_photo', 'agent_photo', 'available', 'class_id'])
+                ->with(['class'])
+                ->where('is_draft', false)->orderBy('name', 'asc')->get();
+            
+            $agentStatistics = DB::table('mission_agents')
+                ->join('missions', 'missions.id', '=', 'mission_agents.mission_id')
+                ->select('mission_agents.agent_id')
+                ->selectRaw("
+                    COUNT(missions.id) FILTER(
+                        WHERE missions.map_id = ? AND missions.statement = 'completed'
+                    ) AS map_completed,
+                     COUNT(missions.id) FILTER(
+                        WHERE missions.map_id = ? AND missions.result = 'success'
+                    ) AS map_victories,
+                     COUNT(missions.id) FILTER(
+                        WHERE missions.type_id = ? AND missions.statement = 'completed'
+                    ) AS type_completed,
+                     COUNT(missions.id) FILTER(
+                        WHERE missions.type_id = ? AND missions.result = 'success'
+                    ) AS type_victories
+                ", [ $map->id, $map->id, $missionType->id, $missionType->id ])
+                ->groupBy('mission_agents.agent_id')
+                ->get()->keyBy('agent_id');
 
             $agentAndStats = [];
 
             foreach ($agents as $agent) {
-                // Estadisticas del agente en el mapa
-                $mapMissionsCompleted = $agent->missions()->where('map_id', $map)->where('statement', 'completed')->count();
-                $mapVictories = $agent->missions()->where('map_id', $map)->where('statement', 'completed')->where('result', 'success')->count();
+                $stats = $agentStatistics->get($agent->id);
+
+                // Estadísticas del agente en el mapa
+                $mapMissionsCompleted = (int) ($stats->map_completed ?? 0);
+                $mapVictories = (int) ($stats->map_victories ?? 0);
                 $mapVictoryAverage = $mapMissionsCompleted > 0 ? round(($mapVictories / $mapMissionsCompleted) * 100, 2) : 0;
 
-                // Estadisticas del agente en el tipo de misión
-                $missionTypesCompleted = $agent->missions()->where('type_id', $missionType)->where('statement', 'completed')->count();
-                $missionTypesVictories = $agent->missions()->where('type_id', $missionType)->where('statement', 'completed')->where('result', 'success')->count();
+                // Estadísticas del agente en el tipo de misión
+                $missionTypesCompleted = (int) ($stats->type_completed ?? 0);
+                $missionTypesVictories = (int) ($stats->type_victories ?? 0);
                 $missionTypesVictoryAverage = $missionTypesCompleted > 0 ? round(($missionTypesVictories / $missionTypesCompleted) * 100, 2) : 0;
 
                 $agentAndStats[] = [
                     'agent' => $agent,
-                    'mapName' => $selectedMap->name,
+                    'mapName' => $map->name,
                     'mapMissionsCompleted' => $mapMissionsCompleted,
                     'mapVictories' => $mapVictories,
                     'mapVictoryAverage' => $mapVictoryAverage,
-                    'missionTypeName' => $selectedMissionType->name,
+                    'missionTypeName' => $missionType->name,
                     'missionTypesCompleted' => $missionTypesCompleted,
                     'missionTypesVictories' => $missionTypesVictories,
                     'missionTypesVictoryAverage' => $missionTypesVictoryAverage,

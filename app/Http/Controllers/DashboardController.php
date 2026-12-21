@@ -23,6 +23,8 @@ class DashboardController extends Controller
     public function index( Request $request){
         try {
             // Agente logeado
+            /* $agent = $request->user()->agent('id', 'user_id', 'name', 'profile_photo', 'class_id')
+            ->with('class:id,name')->first(); */
             $agent = $request->user()->agent()->with(['abilities', 'nationality', 'class'])->first();
             $getData = $this->dashboardService->getDashboardData($agent);
 

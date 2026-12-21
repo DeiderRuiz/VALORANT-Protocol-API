@@ -18,7 +18,7 @@ class MapController extends Controller
 
     // Obtener todos los mapas
     public function getMaps(){
-        $maps = Map::get();
+        $maps = Map::orderBy('name', 'asc')->get();
         return response()->json($maps, 200);
     }
 
