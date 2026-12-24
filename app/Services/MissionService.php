@@ -81,9 +81,9 @@ class MissionService
             ]);
 
             // Hacer evento de crear la misión
-            $user = auth()->user()->load(['agent']);
+            $user = auth()->user()->load(['agent:id,user_id']);
             $TYPE_MISSION_UPDATED = 'mission_created';
-            $event = MissionEvent::create([
+            MissionEvent::create([
                 'agent_id' => $user->agent->id,
                 'mission_id' => $mission->id,
                 'type' => $TYPE_MISSION_UPDATED,
@@ -91,7 +91,7 @@ class MissionService
             ]);
 
             // Notificar a los agentes que fueron asignados (en segundo plano)
-            NotifyMissionAssignedAgents::dispatch($mission->load('agents'));
+            NotifyMissionAssignedAgents::dispatch($mission->id, $data['agents']);
 
             return $mission->load('agents.class', 'map', 'type', 'leader', 'events.agent', 'report');
         });
@@ -101,7 +101,13 @@ class MissionService
     public function editMissionStatus(array $data, Mission $mission){
 
         return DB::transaction(function () use ($data, $mission){
-            $user = auth()->user()->load(['agent', 'role']);
+            // Bloquear dobles ejecuciones
+            $mission = Mission::whereKey($mission->getKey())->lockForUpdate()->firstOrFail();
+
+            $user = auth()->user()->load([
+                'role:id,name',
+                'agent:id,user_id'
+            ]);
 
             $newStatus = $data['statement'];
             $currentStatus = $mission->statement;
@@ -177,7 +183,13 @@ class MissionService
     // Actualizar detalles de misión
     public function updateMissionDetails(array $data, Mission $mission){
         return DB::transaction(function () use ($data, $mission){
-            $user = auth()->user();
+            // Bloquear dobles ejecuciones
+            $mission = Mission::whereKey($mission->getKey())->lockForUpdate()->firstOrFail();
+
+            $user = auth()->user()->load([
+                'role:id,name',
+                'agent:id,user_id'
+            ]);
             if (!$user->can('managementAction', $mission)) {
                 return [
                     'body' => [
@@ -206,7 +218,6 @@ class MissionService
                 'map_id' => $data['map_id'],
             ]);
 
-            $user = auth()->user()->load(['agent']);
             // Crear en la migración un evento mission_updated
             $TYPE_MISSION_UPDATED = 'mission_updated';
             MissionEvent::create([
@@ -217,7 +228,9 @@ class MissionService
             ]);
 
             // Notificar actualización a los agentes asignados (en segundo plano)
-            NotifyMissionUpdated::dispatch($mission->load('agents'));
+            NotifyMissionUpdated::dispatch(
+                $mission->id, $mission->agents()->pluck('agents.id')->toArray()
+            );
 
             return [
                 'body' => [
@@ -232,7 +245,13 @@ class MissionService
     // Reasignar agentes de la misión
     public function updateMissionAgents(array $data, Mission $mission){
         return DB::transaction(function () use ($data, $mission){
-            $user = auth()->user();
+            // Bloquear dobles ejecuciones
+            $mission = Mission::whereKey($mission->getKey())->lockForUpdate()->firstOrFail();
+
+            $user = auth()->user()->load([
+                'role:id,name',
+                'agent:id,user_id'
+            ]);
             if (!$user->can('managementAction', $mission)) {
                 return [
                     'body' => [
@@ -251,9 +270,11 @@ class MissionService
                 ];
             }
 
-            $mission->update([
-                'leader_id' => $data['leader_id']
-            ]);
+            if ($mission->leader_id != $data['leader_id']) {
+                $mission->update([
+                    'leader_id' => $data['leader_id']
+                ]);
+            }
 
             $currentAgents = $mission->agents()->pluck('agents.id')->toArray();
             $newAgents = $data['agents'];
@@ -290,7 +311,6 @@ class MissionService
                 'available' => true,
             ]);
 
-            $user = auth()->user()->load(['agent']);
             // Crear en la migración un evento mission_updated
             $TYPE_MISSION_UPDATED = 'mission_updated';
             MissionEvent::create([
@@ -301,13 +321,13 @@ class MissionService
             ]);
 
             // Notificar a los nuevos agentes que fueron asignados (en segundo plano)
-            NotifyMissionAssignedAgents::dispatch($mission->load('agents'), $addedAgents);
+            NotifyMissionAssignedAgents::dispatch($mission->id, $addedAgents);
             // Notificar a los agentes que fueron desasignados (en segundo plano)
-            NotifyMissionUnassignedAgents::dispatch($mission->load('agents'), $removedAgents);
+            NotifyMissionUnassignedAgents::dispatch($mission->id, $removedAgents);
             // Agentes que se mantienen (para crear la notificación)
             $remainingAgents = array_intersect($currentAgents, $newAgents);
             // Notificar de la actualización a los agentes que persistieron (en segundo plano)
-            NotifyMissionUpdated::dispatch($mission->load('agents'), $remainingAgents);
+            NotifyMissionUpdated::dispatch($mission->id, $remainingAgents);
 
             return [
                 'body' => [

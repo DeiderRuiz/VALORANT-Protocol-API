@@ -30,7 +30,7 @@ class MissionController extends Controller
     // Obtener solo misiones donde participó el agente logeado
     public function getMyMissions(Request $request){
         $agent = $request->user()->agent;
-        $missions = $agent->missions()->select(['missions.id', 'missions.code', 'missions.title', 'missions.created_at', 'missions.deadline', 'missions.statement', 'missions.result'])->orderBy('missions.created_at', 'desc')->paginate(2);
+        $missions = $agent->missions()->select(['missions.id', 'missions.code', 'missions.title', 'missions.created_at', 'missions.deadline', 'missions.statement', 'missions.result'])->orderBy('missions.created_at', 'desc')->paginate(20);
         return response()->json($missions, 200);
     }
 

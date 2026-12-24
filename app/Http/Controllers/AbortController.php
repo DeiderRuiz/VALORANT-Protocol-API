@@ -17,32 +17,23 @@ class AbortController extends Controller
 
     // Solicitar aborto
     public function requestAbort(Mission $mission, AbortRequest $request){
-        $event = $this->abortService->requestAbort($request->validated(), $mission);
+        $abortRequest = $this->abortService->requestAbort($request->validated(), $mission);
         
-        return response()->json([
-            'message' => 'Solicitud de aborto enviada correctamente.',
-            'mission' => $event
-        ], 200);
+        return response()->json($abortRequest['body'], $abortRequest['code']);
     }
 
     // Aprobar solicitud de aborto
     public function approveAbort(Mission $mission, AbortRequest $request){
-        $event = $this->abortService->approveAbort($request->validated(), $mission);
+        $abortAproved = $this->abortService->approveAbort($request->validated(), $mission);
         
-        return response()->json([
-            'message' => 'Solicitud de aborto aprobada correctamente.',
-            'mission' => $event
-        ], 200);
+        return response()->json($abortAproved['body'], $abortAproved['code']);
     }
 
     // Rechazar solicitud de aborto
     public function rejectAbort(Mission $mission, AbortRequest $request){
-        $event = $this->abortService->rejectAbort($request->validated(), $mission);
+        $abortRejected = $this->abortService->rejectAbort($request->validated(), $mission);
         
-        return response()->json([
-            'message' => 'Solicitud de aborto rechazada correctamente.',
-            'mission' => $event
-        ], 200);
+        return response()->json($abortRejected['body'], $abortRejected['code']);
     }
 
     // Abortar de forma directa (sin solicitud previa)

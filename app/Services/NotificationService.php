@@ -31,31 +31,33 @@ class NotificationService
     // Para notificar a agentes que fueron asignados a una misión
     // agents es para el caso de reasignación de agentes, cuando agents 
     // es null se notifica a todos los involucrados en la misión
-    public function notifyMissionAssigned(Mission $mission, ?array $agents = null){
-        $agents ??= $mission->agents->pluck('id')->toArray();
-
+    /**
+     * @param int $missionId
+     * @param array<int> $agentsIds
+     */
+    public function notifyMissionAssigned(int $missionId, array $agentsIds){
         $notification = Notification::create([
-            'mission_id' => $mission->id,
+            'mission_id' => $missionId,
             'details' => "Has sido asignado a la misión",
             'type' => "mission_assigned"
         ]);
 
         // Atar a cada agente asignado a la misión a la notificación recién creada
-        $notification->agents()->attach($agents);
+        $notification->agents()->attach($agentsIds);
 
         return $notification;
     }
 
     // Para notificar a agentes que fueron desasignados de una misión
-    public function notifyMissionUnassigned(Mission $mission, array $agents){
+    public function notifyMissionUnassigned(int $missionId, array $agentsIds){
         $notification = Notification::create([
-            'mission_id' => $mission->id,
+            'mission_id' => $missionId,
             'details' => "Has sido desasignado de la misión",
             'type' => "mission_unassigned"
         ]);
 
         // Atar a cada agente asignado a la misión a la notificación recién creada
-        $notification->agents()->attach($agents);
+        $notification->agents()->attach($agentsIds);
 
         return $notification;
     }
@@ -63,17 +65,16 @@ class NotificationService
     // Para notificar a agentes que hubo una actualización
     // agents es para el caso de reasignación de agentes, 
     // notifica a agentes que permanecen tras una reasignación
-    public function notifyMissionUpdate(Mission $mission, ?array $agents = null){
-        $agents ??= $mission->agents->pluck('id')->toArray();
+    public function notifyMissionUpdate(int $missionId, array $agentsIds){
         
         $notification = Notification::create([
-            'mission_id' => $mission->id,
+            'mission_id' => $missionId,
             'details' => "Se ha actualizado la misión",
             'type' => "mission_updated"
         ]);
 
         // Atar a cada agente asignado a la misión a la notificación recién creada
-        $notification->agents()->attach($agents);
+        $notification->agents()->attach($agentsIds);
 
         return $notification;
     }

@@ -16,11 +16,12 @@ class NotifyMissionAssignedAgents implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     /**
-     * Create a new job instance.
+     * @param int $missionId Misión recién creada
+     * @param array<int> $agentsIds Agentes asignados a la misión recién creada
      */
     public function __construct(
-        public Mission $mission, 
-        public ? array $agents = null
+        public int $missionId, 
+        public ? array $agentsIds
     ){}
 
     /**
@@ -29,10 +30,6 @@ class NotifyMissionAssignedAgents implements ShouldQueue
     public function handle(NotificationService $notificationService): void
     {
         // Notificar a agentes que fueron asignados a una misión
-        if ($this->agents) {
-            $notificationService->notifyMissionAssigned($this->mission, $this->agents);
-        }else{
-            $notificationService->notifyMissionAssigned($this->mission);
-        }
+        $notificationService->notifyMissionAssigned($this->missionId, $this->agentsIds);
     }
 }

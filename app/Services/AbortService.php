@@ -12,46 +12,54 @@ use Illuminate\Support\Facades\DB;
 class AbortService
 {
     public function requestAbort(array $data, Mission $mission){
-        $user = auth()->user()->load(['agent']);
+        return DB::transaction(function () use ($data, $mission) {
+            // Bloquear dobles ejecuciones
+            $mission = Mission::whereKey($mission->getKey())->lockForUpdate()->firstOrFail();
 
-        $lastAbortRequest = $mission->events()
-            ->whereIn('type', ['abort_request', 'abort_approved', 'abort_rejected'])
-            ->latest()->first();
+            $user = auth()->user()->load(['role:id,name', 'agent:id,user_id']);
 
-        if (!$user->can('leaderAction', $mission)) {
-            return [
-                'body' => [
-                    'message' => 'No tienes permisos para realizar esta acción.'
-                ], 'code' => 403,
-            ];
-        }
+            $lastAbortRequest = $mission->events()
+                ->whereIn('type', ['abort_request', 'abort_approved', 'abort_rejected'])
+                ->exists();
 
-        if (!$lastAbortRequest && $mission->statement === "created") {
-            MissionEvent::create([
-                'agent_id' => $user->agent->id,
-                'mission_id' => $mission->id,
-                'type' => 'abort_request',
-                'description' => "ha solicitado abortar la misión",
-                'details' => $data['details'],
-            ]);
-        } else {
-            return [
-                'body' => [
-                    'message' => 'No es posible realizar esta acción.'
-                ], 'code' => 409,
-            ];
-        }
+            if (!$user->can('leaderAction', $mission)) {
+                return [
+                    'body' => [
+                        'message' => 'No tienes permisos para realizar esta acción.'
+                    ], 'code' => 403,
+                ];
+            }
 
-        return $mission->load('agents.class', 'map', 'type', 'leader', 'events.agent', 'report');
+            if (!$lastAbortRequest && $mission->statement === "created") {
+                MissionEvent::create([
+                    'agent_id' => $user->agent->id,
+                    'mission_id' => $mission->id,
+                    'type' => 'abort_request',
+                    'description' => "ha solicitado abortar la misión",
+                    'details' => $data['details'],
+                ]);
+            } else {
+                return [
+                    'body' => [
+                        'message' => 'No es posible realizar esta acción.'
+                    ], 'code' => 409,
+                ];
+            }
+    
+            return $mission->load('agents.class', 'map', 'type', 'leader', 'events.agent', 'report');
+        });
     }
 
     public function rejectAbort(array $data, Mission $mission){
         return DB::transaction(function () use ($data, $mission){
-            $user = auth()->user()->load(['agent', 'role']);
+            // Bloquear dobles ejecuciones
+            $mission = Mission::whereKey($mission->getKey())->lockForUpdate()->firstOrFail();
+
+            $user = auth()->user()->load(['role:id,name', 'agent:id,user_id']);
 
             $lastAbortRequest = $mission->events()
                 ->whereIn('type', ['abort_request', 'abort_approved', 'abort_rejected'])
-                ->latest()->first();
+                ->latest()->first(['id', 'type']);
 
             if (!$user->can('managementAction', $mission)) {
                 return [
@@ -83,11 +91,11 @@ class AbortService
     }
 
     public function approveAbort(array $data, Mission $mission){
-        $user = auth()->user()->load(['agent', 'role']);
+        $user = auth()->user()->load(['role:id,name', 'agent:id,user_id']);
 
         $lastAbortRequest = $mission->events()
             ->whereIn('type', ['abort_request', 'abort_approved', 'abort_rejected'])
-            ->latest()->first();
+            ->latest()->first(['id', 'type']);
 
         if (!$user->can('managementAction', $mission)) {
             return [
@@ -97,13 +105,13 @@ class AbortService
             ];
         }
         
-        if ($lastAbortRequest->type == "abort_request" && $mission->statement === "created") {
+        if ($lastAbortRequest->type === 'abort_request' && $mission->statement === 'created') {
             $eventData = [
                 'type' => 'abort',
                 'details' => $data['details'],
                 'description' => 'ha aprobado la solicitud de aborto de la misión',
             ];
-            return $this->abortMission($eventData, $mission, $user);
+            return $this->abortMission($eventData, $mission, $user, $lastAbortRequest->id);
         } else {
             return [
                 'body' => ['message' => 'No es posible realizar esta acción.'],
@@ -113,7 +121,7 @@ class AbortService
     }
 
     public function abortMissionDirectly(array $data, Mission $mission){
-        $user = auth()->user()->load(['agent', 'role']);
+        $user = auth()->user()->load(['role:id,name', 'agent:id,user_id']);
         $currentStatus = $mission->statement;
 
         if ($user->can('leaderAction', $mission)) {
@@ -148,15 +156,18 @@ class AbortService
         return $this->abortMission($eventData, $mission, $user);
     }
 
-    private function abortMission(array $eventData, Mission $mission, User $user){
-        return DB::transaction(function () use ($eventData, $mission, $user){
+    private function abortMission(array $eventData, Mission $mission, User $user, ?int $relatedEventId = null){
+        return DB::transaction(function () use ($eventData, $mission, $user, $relatedEventId){
+            // Bloquear dobles ejecuciones
+            $mission = Mission::whereKey($mission->getKey())->lockForUpdate()->firstOrFail();
+
             MissionEvent::create([
                 'agent_id' => $user->agent->id,
                 'mission_id' => $mission->id,
                 'type' => $eventData['type'],
                 'description' => $eventData['description'],
                 'details' => $eventData['details'],
-                'related_event_id' => $lastAbortRequest->id ?? null
+                'related_event_id' => $relatedEventId
             ]);
 
             $mission->update([

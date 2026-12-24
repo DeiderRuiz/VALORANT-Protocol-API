@@ -12,7 +12,13 @@ class ReportService
     // Hacer reporte de misión
     public function newReport(array $data, Mission $mission){
         return DB::transaction(function () use ($data, $mission){
-            $user = auth()->user();
+            // Bloquear dobles ejecuciones
+            $mission = Mission::whereKey($mission->getKey())->lockForUpdate()->firstOrFail();
+            
+            $user = auth()->user()->load([
+                'role:id,name',
+                'agent:id,user_id'
+            ]);
             if (!$user->can('leaderAction', $mission)) {
                 return [
                     'body' => [
@@ -77,7 +83,7 @@ class ReportService
     public function resolveMission(array $data, Mission $mission){
         return DB::transaction(function () use ($data, $mission){
             // Bloquear dobles ejecuciones
-            $mission = Mission::where('id', $mission->id)->lockForUpdate()->first();
+            $mission = Mission::whereKey($mission->getKey())->lockForUpdate()->firstOrFail();
             // Abortar cambios si ya está completo
             if ($mission->statement === 'completed') {
                 return [
@@ -98,8 +104,11 @@ class ReportService
                 ];
             }
 
-            $user = auth()->user()->load(['agent', 'role']);
-            $lastReport = $mission->report()->latest()->first();
+            $user = auth()->user()->load([
+                'role:id,name',
+                'agent:id,user_id'
+            ]);
+            $lastReportId = $mission->report()->latest()->value('id');
             
             if (!$user->can('managementAction', $mission)) {
                 return [
@@ -133,7 +142,7 @@ class ReportService
                 'description' => $data['description'] ?? null,
                 'agent_id' => $user->agent->id,
                 'mission_id' => $mission->id,
-                'related_report_id' => $lastReport->id ?? null,
+                'related_report_id' => $lastReportId ?? null,
             ]);
 
             return [
