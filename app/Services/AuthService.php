@@ -25,7 +25,6 @@ class AuthService
         }
 
         // Cargar todo el agente (credenciales, perfil y rol en el sistema)
-        /* $user = auth()->user()->load(['agent', 'role']); */
         $user = auth()->user()->load([
             'agent:id,user_id,slug,name,is_draft',
             'role:id,name'

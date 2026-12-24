@@ -35,7 +35,10 @@ class AuthController extends Controller
             $token = JWTAuth::parseToken();
             $user = $token->authenticate();
 
-            $user->load(['agent', 'role']);
+            $user = auth()->user()->load([
+                'agent:id,user_id,slug,name,is_draft',
+                'role:id,name'
+            ]);
             $newToken = $token->refresh();
 
             return response()->json([
